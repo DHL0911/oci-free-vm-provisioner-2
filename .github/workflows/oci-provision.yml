@@ -1,0 +1,81 @@
+name: OCI Free VM Provisioner
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  repository_dispatch:
+    types: [oci-clock]
+
+concurrency:
+  group: oci-free-vm-provision
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  provision:
+    # Re-runs retain the original event, so require the first attempt as well.
+    if: >-
+      github.run_attempt == '1' &&
+      (github.event_name == 'schedule' ||
+       (github.event_name == 'repository_dispatch' &&
+        github.event.action == 'oci-clock' &&
+        github.actor == 'dhl0911-oci-clock[bot]' &&
+        github.event.sender.id == 374373747))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check active workflow and recent automatic runs
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULED_MS: ${{ github.event.client_payload.scheduled_at }}
+        run: |
+          workflow="repos/$GITHUB_REPOSITORY/actions/workflows/oci-provision.yml"
+          state=$(gh api "$workflow" --jq .state)
+          if [[ "$state" != active ]]; then
+            echo "Workflow is disabled"
+            exit 0
+          fi
+          now=$(date +%s)
+          if [[ "$GITHUB_EVENT_NAME" == repository_dispatch ]]; then
+            [[ "$SCHEDULED_MS" =~ ^[1-9][0-9]{12}$ ]] || exit 1
+            age=$((now - SCHEDULED_MS / 1000))
+            if ((age < -60 || age > 840)); then
+              echo "Expired timer event"
+              exit 0
+            fi
+          else
+            recent=$(gh api "$workflow/runs?event=repository_dispatch&per_page=10" \
+              --jq '[.workflow_runs[] | select(.actor.id == 374373747 and .conclusion != "skipped") | .created_at] | max // empty')
+            if [[ -n "$recent" ]] && ((now - $(date -d "$recent" +%s) < 840)); then
+              echo "Cloudflare already started this interval"
+              exit 0
+            fi
+          fi
+          echo 'proceed=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.proceed == 'true'
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.proceed == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+        if: steps.gate.outputs.proceed == 'true'
+      - name: Attempt OCI Always Free A1.Flex launch loop
+        if: steps.gate.outputs.proceed == 'true'
+        env:
+          OCI_CONFIG: ${{ secrets.OCI_CONFIG }}
+          OCI_API_KEY_PEM: ${{ secrets.OCI_API_KEY_PEM }}
+          OCI_SSH_PUBLIC_KEY: ${{ secrets.OCI_SSH_PUBLIC_KEY }}
+          OCI_AD: ${{ secrets.OCI_AD }}
+          OCI_SUBNET_ID: ${{ secrets.OCI_SUBNET_ID }}
+          OCI_IMAGE_ID: ${{ secrets.OCI_IMAGE_ID }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_SPEC: "auto"
+          MAX_RUN_SECONDS: "810"
+        run: python provision_once.py
