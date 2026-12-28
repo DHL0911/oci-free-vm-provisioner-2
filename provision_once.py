@@ -28,7 +28,7 @@ CANDIDATES = (
     {"ocpus": 2.0, "memory_in_gbs": 12.0},
     {"ocpus": 1.0, "memory_in_gbs": 6.0},
 )
-BASE_INTERVAL_SECONDS = 90.0
+BASE_INTERVAL_SECONDS = 70.0
 JITTER_MAX_SECONDS = 10.0
 RATE_LIMIT_BASE_SECONDS = 180.0
 RATE_LIMIT_MAX_SECONDS = 600.0
