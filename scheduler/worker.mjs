@@ -47,7 +47,8 @@ export async function tick(api, jwt, scheduledTime, now) {
   const info = await api(token, workflow);
   if (info.state !== 'active') return 'disabled';
   const runs = await api(token, workflow + '/runs?per_page=10');
-  if (runs.workflow_runs.some(run => run.status !== 'completed')) return 'busy';
+  // Queue one run behind an overrunning one; the workflow concurrency group serializes them.
+  if (runs.workflow_runs.some(run => !['completed', 'in_progress'].includes(run.status))) return 'busy';
   for (const run of runs.workflow_runs) {
     if (run.conclusion === 'skipped' || now - Date.parse(run.created_at) >= 14 * 60000) continue;
     if (run.event !== 'schedule') return 'busy';

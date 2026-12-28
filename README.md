@@ -11,7 +11,7 @@ Secret `OCI_AD`가 `all`이면 리전의 모든 가용 도메인을 시도마다
 ## 자동 예약 운영
 - `scheduler/wrangler.jsonc`에 Cloudflare 예약을, `.github/workflows/oci-provision.yml`에 GitHub 예약과 전용 앱의 계정명·발신자 ID를 지정합니다.
 - Worker는 공개 HTTP 주소 없이 예약으로만 동작합니다. GitHub App 인증 정보는 암호화된 Worker Secret `GH_APP`에 보관합니다. 설치 토큰은 이 저장소의 Actions 읽기와 Contents 쓰기로 범위를 제한합니다. Contents 쓰기는 GitHub의 `repository_dispatch`에 필요합니다.
-- Worker는 진행 또는 대기 중인 실행이나 최근 14분 안에 시작된 시도가 있으면 신호를 보내지 않습니다. GitHub 자체 예약도 최근 외부 예약을 확인하며, 두 경로는 같은 동시 실행 제한을 공유합니다.
+- Worker는 대기 중인 실행이나 최근 14분 안에 예약된 시도가 있으면 신호를 보내지 않습니다. 이전 실행이 429 대기 등으로 예약 간격을 넘겨 진행 중이면 다음 실행을 하나만 대기시키고, 이전 실행이 끝난 뒤 이어서 시작합니다. GitHub 자체 예약도 최근 외부 예약을 확인하며, 두 경로는 같은 동시 실행 제한을 공유합니다.
 - 워크플로우가 비활성화되면 Worker가 상태만 확인하고 신호를 보내지 않습니다. 상태 확인까지 멈추려면 Cloudflare의 `oci-free-vm-clock-2`에서 Cron Trigger를 제거합니다.
 
 ## 안전장치

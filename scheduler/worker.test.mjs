@@ -83,6 +83,19 @@ test('suppress running, queued and recent attempts', async () => {
   }
 });
 
+test('queue exactly one run behind an overrunning attempt', async () => {
+  const overrun = { ...finished, status: 'in_progress', conclusion: null,
+    created_at: new Date(now - 15 * minute).toISOString() };
+  assert.equal(await fixture({ runs: [overrun] }).run(), 'sent');
+  const recent = { ...overrun, created_at: finished.created_at };
+  assert.equal(await fixture({ runs: [recent] }).run(), 'busy');
+  for (const status of ['queued', 'pending']) {
+    const f = fixture({ runs: [{ ...overrun, status }, overrun] });
+    assert.equal(await f.run(), 'busy');
+    assert.ok(!f.calls.includes(root + '/dispatches'));
+  }
+});
+
 test('a skipped backup or rejected event cannot suppress the next tick', async () => {
   const runs = [{ ...finished, event: 'schedule' }, { ...finished, conclusion: 'skipped' }];
   assert.equal(await fixture({ runs, step: 'skipped' }).run(), 'sent');
